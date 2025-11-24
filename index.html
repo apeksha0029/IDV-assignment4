@@ -1,0 +1,119 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Sunburst Story</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 20px; }
+    #chart { width: 700px; height: 700px; margin: auto; }
+    .tooltip {
+      position: absolute;
+      padding: 6px 10px;
+      background: rgba(0,0,0,0.7);
+      color: white;
+      border-radius: 4px;
+      pointer-events: none;
+      font-size: 12px;
+      display: none;
+    }
+    #story { max-width: 700px; margin: 20px auto; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Robustness & Accuracy Performance — Sunburst Story</h1>
+  <div id="story">Hover on segments to explore performance across datasets and methods. The chart auto-animates to introduce the structure.</div>
+  <div id="chart"></div>
+  <div class="tooltip" id="tooltip"></div>
+
+<script>
+// Data transformed into hierarchy for sunburst
+const data = {
+  name: "Performance",
+  children: [
+    {
+      name: "Standard Accuracy",
+      children: [
+        { name: "CIFAR-100", children: [
+          { name: "ERM", value: 81.03 }, { name: "DA", value: 78.27 },
+          { name: "PGDT", value: 64.35 }, { name: "TRADES", value: 62.55 },
+          { name: "MART", value: 63.68 }, { name: "RS", value: 56.87 },
+          { name: "IBP", value: 39.45 }, { name: "PRL", value: 64.89 },
+          { name: "TandT", value: 65.56 }
+        ]},
+        { name: "CIFAR-10", children: [
+          { name: "ERM", value: 94.85 }, { name: "DA", value: 94.21 },
+          { name: "PGDT", value: 84.38 }, { name: "TRADES", value: 80.42 },
+          { name: "MART", value: 81.54 }, { name: "RS", value: 89.45 },
+          { name: "IBP", value: 48.40 }, { name: "PRL", value: 93.82 },
+          { name: "TandT", value: 94.23 }
+        ]}
+      ]
+    },
+    {
+      name: "Certified Robust Accuracy",
+      children: [
+        { name: "CIFAR-10", children: [
+          { name: "ERM", value: 1.25 }, { name: "DA", value: 76.07 },
+          { name: "PGDT", value: 82.90 }, { name: "TRADES", value: 78.80 },
+          { name: "MART", value: 72.21 }, { name: "RS", value: 87.98 },
+          { name: "IBP", value: 40.00 }, { name: "PRL", value: 90.63 },
+          { name: "TandT", value: 91.75 }
+        ]}
+      ]
+    }
+  ]
+};
+
+const width = 700, radius = width / 2;
+const svg = d3.select('#chart').append('svg')
+  .attr('width', width).attr('height', width)
+  .append('g').attr('transform', `translate(${radius},${radius})`);
+
+const partition = d3.partition().size([2 * Math.PI, radius]);
+const root = d3.hierarchy(data).sum(d => d.value || 0);
+partition(root);
+
+const arc = d3.arc()
+  .startAngle(d => d.x0)
+  .endAngle(d => d.x1)
+  .innerRadius(d => d.y0)
+  .outerRadius(d => d.y1);
+
+const tooltip = d3.select('#tooltip');
+
+svg.selectAll('path')
+  .data(root.descendants())
+  .enter().append('path')
+  .attr('display', d => d.depth ? null : 'none')
+  .attr('d', arc)
+  .style('fill', d => d3.interpolateCool(d.depth / 4))
+  .style('cursor', 'pointer')
+  .on('mousemove', (event, d) => {
+    tooltip.style('display', 'block')
+      .style('left', (event.pageX + 10) + 'px')
+      .style('top', (event.pageY + 10) + 'px')
+      .html(`<b>${d.data.name}</b><br>${d.value || ''}`);
+  })
+  .on('mouseout', () => tooltip.style('display', 'none'))
+  .on('click', (event, p) => zoom(p)); // user-triggered interaction
+
+// Non-user-triggered intro animation
+svg.selectAll('path')
+  .transition().duration(2000)
+  .attrTween('d', d => {
+    const i = d3.interpolate({ x0: 0, x1: 0, y0: 0, y1: 0 }, d);
+    return t => arc(i(t));
+  });
+
+// Zoom interaction
+function zoom(p) {
+  svg.selectAll('path').transition().duration(750)
+    .attrTween('d', d => {
+      const xd = d3.interpolate(svg.x0, p.x0);
+      return t => arc(d);
+    });
+}
+</script>
+</body>
+</html>
